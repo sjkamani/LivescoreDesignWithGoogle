@@ -1,13 +1,24 @@
 <!doctype html>
-<html lang="fa" dir="rtl">
+<html lang="fa-IR" dir="rtl">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f3f4f6" />
+    <meta name="theme-color" content="#ff8b00" />
     <title>نتایج زنده فوتبال | طرفداری</title>
-    <meta name="description" content="پیش‌نمایش طراحی صفحه نتایج زنده فوتبال طرفداری با تقویم شمسی، فیلتر بازی‌های زنده و حالت تاریک" />
+    <meta name="description" content="نتایج زنده، برنامه و نتیجه بازی‌های فوتبال ایران و جهان" />
     <meta property="og:title" content="نتایج زنده فوتبال | طرفداری" />
-    <meta property="og:description" content="پیش‌نمایش طراحی صفحه نتایج زنده فوتبال طرفداری با تقویم شمسی، فیلتر بازی‌های زنده و حالت تاریک" />
+    <meta property="og:description" content="نتایج زنده، برنامه و نتیجه بازی‌های فوتبال ایران و جهان" />
+    <script>
+      (function () {
+        try {
+          var theme = localStorage.getItem("theme") || "light";
+          if (theme === "dark") {
+            document.documentElement.classList.add("dark");
+            document.documentElement.style.colorScheme = "dark";
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

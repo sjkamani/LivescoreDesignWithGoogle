@@ -1,150 +1,487 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { competitions, formatDay, getFixtures, kickoffTime, shiftDay, tehranDay } from "./data.js";
+import React, { useEffect, useMemo, useState } from "react";
+import { competitions, getFixtures, kickoffTime, numberFa, tehranDay } from "./data.js";
+import SiteHeader from "./components/SiteHeader.jsx";
+import SiteFooter from "./components/SiteFooter.jsx";
+import MobileBottomNav from "./components/MobileBottomNav.jsx";
+import DateStrip from "./components/DateStrip.jsx";
+import FeaturedMatch from "./components/FeaturedMatch.jsx";
+import MatchCard from "./components/MatchCard.jsx";
+import MatchDetail from "./components/MatchDetail.jsx";
+import StandingsModal from "./components/StandingsPanel.jsx";
+import { ChevronDownIcon, TableIcon, TrophyIcon } from "./components/LiveShared.jsx";
 import "./styles.css";
 
-const statusNames = { live: "زنده", scheduled: "شروع نشده", finished: "پایان بازی", cancelled: "لغو شده" };
-const persianParts = new Intl.DateTimeFormat("en-US-u-ca-persian", {
-  timeZone: "Asia/Tehran", year: "numeric", month: "numeric", day: "numeric"
-});
-const persianLabel = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
-  timeZone: "Asia/Tehran", month: "long", year: "numeric"
-});
-const numberFa = new Intl.NumberFormat("fa-IR");
-function parts(day) {
-  const p = persianParts.formatToParts(new Date(day + "T12:00:00Z"));
-  const get = type => Number(p.find(x => x.type === type).value);
-  return { year: get("year"), month: get("month"), day: get("day") };
-}
-function monthStart(day) { return shiftDay(day, 1 - parts(day).day); }
-function monthStep(day, delta) {
-  const start = monthStart(day);
-  return monthStart(shiftDay(start, delta > 0 ? 32 : -1));
-}
-function Arrow({ direction }) {
-  return <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d={direction === "right" ? "m9 6 6 6-6 6" : "m15 6-6 6 6 6"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
-}
-function Calendar({ selected, onSelect, onClose }) {
-  const [month, setMonth] = useState(() => monthStart(selected));
-  const root = useRef(null);
-  useEffect(() => {
-    const close = e => { if (!root.current?.contains(e.target)) onClose(); };
-    const escape = e => { if (e.key === "Escape") onClose(); };
-    document.addEventListener("pointerdown", close);
-    document.addEventListener("keydown", escape);
-    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", escape); };
-  }, [onClose]);
-  const days = [];
-  for (let i = 0; i < 32; i++) {
-    const day = shiftDay(month, i);
-    if (i && parts(day).day === 1) break;
-    days.push(day);
+function readStorage(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
   }
-  const offset = (new Date(month + "T12:00:00Z").getUTCDay() + 1) % 7;
-  return <div ref={root} className="calendar" role="dialog" aria-label="انتخاب تاریخ شمسی">
-    <div className="calendar-head">
-      <button className="icon-btn" onClick={() => setMonth(monthStep(month, -1))} aria-label="ماه قبل"><Arrow direction="right" /></button>
-      <strong>{persianLabel.format(new Date(month + "T12:00:00Z"))}</strong>
-      <button className="icon-btn" onClick={() => setMonth(monthStep(month, 1))} aria-label="ماه بعد"><Arrow direction="left" /></button>
-    </div>
-    <div className="calendar-grid">
-      {["ش", "ی", "د", "س", "چ", "پ", "ج"].map((n, i) => <span className="weekday" key={i}>{n}</span>)}
-      {Array.from({ length: offset }, (_, i) => <span key={"blank" + i} />)}
-      {days.map(day => <button key={day} className={day === selected ? "chosen" : ""} onClick={() => onSelect(day)}>{numberFa.format(parts(day).day)}</button>)}
-    </div>
-  </div>;
 }
-function Crest({ team }) {
-  return <span className="crest" aria-hidden="true" style={{ "--crest": team.color }}>
-    <svg viewBox="0 0 32 36"><path d="M16 2 29 7v12c0 7-7 12-13 15C10 31 3 26 3 19V7Z" fill="var(--crest)" stroke="currentColor" strokeWidth="1.5" /><path d="M7 10 16 6l9 4" fill="none" stroke="white" strokeOpacity=".7" strokeWidth="1.5" /></svg>
-    <b>{team.initial}</b>
-  </span>;
+
+function writeStorage(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {}
 }
-function MatchCard({ match, competition }) {
-  const scored = match.homeScore !== null && match.awayScore !== null;
-  return <article className="match-card" aria-label={match.home.name + " و " + match.away.name}>
-    <div className="match-meta">
-      <span>{competition}</span>
-      <span className={"status " + (match.status === "live" ? "is-live" : "")}>
-        {statusNames[match.status]}
-        {match.status === "scheduled" && <><span aria-hidden="true">•</span><time dateTime={match.kickoff}>{kickoffTime(match.kickoff)}</time></>}
-      </span>
-    </div>
-    <div className="teams">
-      <div className="team home"><bdi>{match.home.name}</bdi><Crest team={match.home} /></div>
-      <div className="score" dir="ltr" aria-label={scored ? `${match.home.name} ${match.homeScore}، ${match.away.name} ${match.awayScore}` : "نتیجه مشخص نیست"}>
-        {scored ? <><bdi>{numberFa.format(match.awayScore)}</bdi><span>–</span><bdi>{numberFa.format(match.homeScore)}</bdi></> : "—"}
-      </div>
-      <div className="team away"><Crest team={match.away} /><bdi>{match.away.name}</bdi></div>
-    </div>
-  </article>;
+
+function countCommentsTree(list) {
+  return (list || []).reduce((acc, c) => acc + 1 + (c.replies?.length || 0), 0);
 }
+
 export default function App() {
   const today = tehranDay();
   const [day, setDay] = useState(today);
-  const [onlyLive, setOnlyLive] = useState(false);
-  const [calendar, setCalendar] = useState(false);
-  const [dark, setDark] = useState(() => localStorage.getItem("theme") === "dark");
+  const [filterMode, setFilterMode] = useState("all"); // "all" | "live" | "tv"
+  const [activeMatchId, setActiveMatchId] = useState(null);
+  const [standingsComp, setStandingsComp] = useState(null);
+  const [dark, setDark] = useState(() => {
+    try {
+      return localStorage.getItem("theme") === "dark";
+    } catch {
+      return false;
+    }
+  });
+  const [votes, setVotes] = useState(() => readStorage("tf_live_votes", {}));
+  const [motmVotes, setMotmVotes] = useState(() => readStorage("tf_live_motm", {}));
+  const [userComments, setUserComments] = useState(() => readStorage("tf_live_comments", {}));
+  const [userReplies, setUserReplies] = useState(() => readStorage("tf_live_replies", {}));
+  const [likedIds, setLikedIds] = useState(() => readStorage("tf_live_comment_likes", {}));
+  const [collapsedLeagues, setCollapsedLeagues] = useState(() => readStorage("tf_collapsed_leagues", {}));
   const [updated, setUpdated] = useState(() => new Date());
   const [loading, setLoading] = useState(false);
+
   const demo = new URLSearchParams(location.search).get("demo");
+
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
-    localStorage.setItem("theme", dark ? "dark" : "light");
+    document.documentElement.style.colorScheme = dark ? "dark" : "light";
+    try {
+      localStorage.setItem("theme", dark ? "dark" : "light");
+    } catch {}
   }, [dark]);
+
   useEffect(() => {
-    const refresh = () => { if (document.visibilityState === "visible" && !demo) setUpdated(new Date()); };
+    const refresh = () => {
+      if (document.visibilityState === "visible" && !demo) setUpdated(new Date());
+    };
     const timer = setInterval(refresh, 15000);
     document.addEventListener("visibilitychange", refresh);
-    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [demo]);
-  const navigate = (nextDay, live) => {
-    setCalendar(false); setLoading(true);
-    setDay(nextDay); setOnlyLive(live);
-    window.setTimeout(() => { setUpdated(new Date()); setLoading(false); }, 180);
+
+  const navigateDay = (nextDay) => {
+    setActiveMatchId(null);
+    setLoading(true);
+    setDay(nextDay);
+    if (filterMode === "live" && nextDay !== today) {
+      setFilterMode("all");
+    }
+    window.setTimeout(() => {
+      setUpdated(new Date());
+      setLoading(false);
+    }, 140);
   };
-  const matches = useMemo(() => {
+
+  const selectFilter = (nextMode) => {
+    if (nextMode === filterMode) return;
+    setLoading(true);
+    setFilterMode(nextMode);
+    if (nextMode === "live" && day !== today) {
+      setDay(today);
+    }
+    window.setTimeout(() => {
+      setUpdated(new Date());
+      setLoading(false);
+    }, 120);
+  };
+
+  const resetLive = () => {
+    setStandingsComp(null);
+    setActiveMatchId(null);
+    if (day !== today || filterMode !== "all") {
+      setDay(today);
+      setFilterMode("all");
+    }
+  };
+
+  const handleVote = (matchId, choice) => {
+    setVotes((prev) => {
+      const next = { ...prev, [matchId]: choice };
+      writeStorage("tf_live_votes", next);
+      return next;
+    });
+  };
+
+  const handleVoteMotm = (matchId, playerId) => {
+    setMotmVotes((prev) => {
+      const next = { ...prev, [matchId]: playerId };
+      writeStorage("tf_live_motm", next);
+      return next;
+    });
+  };
+
+  const handleAddComment = (matchId, payload) => {
+    const newComment = {
+      id: `uc-${Date.now()}`,
+      author: payload.author,
+      side: payload.side,
+      text: payload.text,
+      time: "هم‌اکنون",
+      likes: 0,
+      replies: []
+    };
+    setUserComments((prev) => {
+      const list = prev[matchId] || [];
+      const next = { ...prev, [matchId]: [newComment, ...list] };
+      writeStorage("tf_live_comments", next);
+      return next;
+    });
+  };
+
+  const handleAddReply = (matchId, parentId, payload) => {
+    const newReply = {
+      id: `ur-${Date.now()}`,
+      author: payload.author,
+      side: payload.side,
+      text: payload.text,
+      time: "هم‌اکنون",
+      likes: 0
+    };
+    setUserReplies((prev) => {
+      const key = `${matchId}::${parentId}`;
+      const list = prev[key] || [];
+      const next = { ...prev, [key]: [...list, newReply] };
+      writeStorage("tf_live_replies", next);
+      return next;
+    });
+  };
+
+  const handleToggleLike = (commentId) => {
+    setLikedIds((prev) => {
+      const next = { ...prev };
+      if (next[commentId]) {
+        delete next[commentId];
+      } else {
+        next[commentId] = true;
+      }
+      writeStorage("tf_live_comment_likes", next);
+      return next;
+    });
+  };
+
+  const toggleLeague = (slug) => {
+    setCollapsedLeagues((prev) => {
+      const next = { ...prev, [slug]: !prev[slug] };
+      writeStorage("tf_collapsed_leagues", next);
+      return next;
+    });
+  };
+
+  const openMatch = (matchId) => {
+    setActiveMatchId(matchId);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const dayFixtures = useMemo(() => {
     if (demo === "empty") return [];
-    const list = getFixtures(onlyLive ? today : day, today);
-    return onlyLive ? list.filter(m => m.status === "live") : list;
-  }, [day, today, onlyLive, demo]);
-  const retry = () => { setLoading(true); window.setTimeout(() => { setUpdated(new Date()); setLoading(false); }, 300); };
-  return <>
-    <header className="site-header">
-      <div className="header-inner">
-        <div className="brand"><span className="brand-mark">ت</span><strong>طرفداری</strong></div>
-        <nav aria-label="ناوبری"><span className="nav-active">نتایج زنده</span></nav>
-        <button className="theme-btn" onClick={() => setDark(!dark)} aria-label={dark ? "حالت روشن" : "حالت تاریک"}>{dark ? "☀" : "☾"}</button>
-      </div>
-    </header>
-    <main className="live-main">
-      <div className="live-content">
-        <h1 className="section-title">نتایج زنده</h1>
-        <div className="date-bar">
-          <button className="icon-btn" onClick={() => navigate(shiftDay(day, -1), false)} aria-label="روز قبل"><Arrow direction="right" /></button>
-          <div className="date-wrap">
-            <button className="date-label" onClick={() => setCalendar(!calendar)} aria-haspopup="dialog" aria-expanded={calendar}>{formatDay(day, today)}</button>
-            {calendar && <Calendar selected={day} onSelect={d => navigate(d, false)} onClose={() => setCalendar(false)} />}
+    const targetDay = filterMode === "live" ? today : day;
+    return getFixtures(targetDay, today);
+  }, [day, today, filterMode, demo]);
+
+  const getMatchComments = (match) => {
+    const combined = [...(userComments[match.id] || []), ...(match.seedComments || [])];
+    return combined.map((c) => {
+      const extraReplies = userReplies[`${match.id}::${c.id}`] || [];
+      return {
+        ...c,
+        replies: [...(c.replies || []), ...extraReplies]
+      };
+    });
+  };
+
+  const counts = useMemo(() => {
+    return {
+      all: dayFixtures.length,
+      live: dayFixtures.filter((m) => m.status === "live").length,
+      tv: dayFixtures.filter((m) => Boolean(m.broadcast)).length
+    };
+  }, [dayFixtures]);
+
+  const visibleMatches = useMemo(() => {
+    if (filterMode === "live") return dayFixtures.filter((m) => m.status === "live");
+    if (filterMode === "tv") return dayFixtures.filter((m) => Boolean(m.broadcast));
+    return dayFixtures;
+  }, [dayFixtures, filterMode]);
+
+  const featuredMatch = useMemo(() => {
+    if (filterMode !== "all" || !dayFixtures.length) return null;
+    return dayFixtures.find((m) => m.featured) || dayFixtures[0];
+  }, [dayFixtures, filterMode]);
+
+  const activeMatch = useMemo(() => {
+    if (!activeMatchId) return null;
+    return dayFixtures.find((m) => m.id === activeMatchId) || null;
+  }, [activeMatchId, dayFixtures]);
+
+  const competitionNameMap = useMemo(() => {
+    return Object.fromEntries(competitions.map((c) => [c.slug, c.name]));
+  }, []);
+
+  const retry = () => {
+    setLoading(true);
+    window.setTimeout(() => {
+      setUpdated(new Date());
+      setLoading(false);
+    }, 260);
+  };
+
+  const emptyMessage =
+    filterMode === "live"
+      ? {
+          title: "مسابقه زنده‌ای وجود ندارد",
+          body: "در این لحظه هیچ مسابقه‌ای در جریان نیست."
+        }
+      : filterMode === "tv"
+        ? {
+            title: "بازی دارای پخش تلویزیونی ثبت نشده است",
+            body: "برای این روز مسابقه‌ای با پخش زنده تلویزیونی ثبت نشده است."
+          }
+        : {
+            title: "مسابقه‌ای پیدا نشد",
+            body: "برای این روز مسابقه‌ای ثبت نشده است."
+          };
+
+  return (
+    <div className="tf-page-shell">
+      <SiteHeader dark={dark} onToggleDark={() => setDark((d) => !d)} onResetLive={resetLive} />
+
+      <main className="live-main">
+        <section aria-labelledby="live-scores-title" dir="rtl" className="live-section">
+          <div className="live-content">
+            {activeMatch ? (
+              <MatchDetail
+                key={activeMatch.id}
+                match={activeMatch}
+                competitionName={competitionNameMap[activeMatch.competition] || ""}
+                day={filterMode === "live" ? today : day}
+                today={today}
+                userVote={votes[activeMatch.id] || null}
+                userMotmId={motmVotes[activeMatch.id] || null}
+                comments={getMatchComments(activeMatch)}
+                likedIds={likedIds}
+                onVote={handleVote}
+                onVoteMotm={handleVoteMotm}
+                onAddComment={handleAddComment}
+                onAddReply={handleAddReply}
+                onToggleLike={handleToggleLike}
+                onBack={() => setActiveMatchId(null)}
+              />
+            ) : (
+              <>
+                <div className="page-head-row">
+                  <h1 id="live-scores-title" className="section-title">نتایج زنده</h1>
+                  {counts.live > 0 && !demo && (
+                    <span className="head-live-summary">
+                      {numberFa.format(counts.live)} بازی در جریان
+                    </span>
+                  )}
+                </div>
+
+                <DateStrip
+                  day={filterMode === "live" ? today : day}
+                  today={today}
+                  onSelectDay={navigateDay}
+                />
+
+                <div className="filters-bar" role="group" aria-label="فیلتر بازی‌ها">
+                  <button
+                    type="button"
+                    className={`filter-tab ${filterMode === "all" ? "active" : ""}`}
+                    aria-pressed={filterMode === "all"}
+                    onClick={() => selectFilter("all")}
+                  >
+                    <span>همه بازی‌ها</span>
+                    {!demo && <span className="filter-count">{numberFa.format(counts.all)}</span>}
+                  </button>
+                  <button
+                    type="button"
+                    className={`filter-tab ${filterMode === "live" ? "active" : ""}`}
+                    aria-pressed={filterMode === "live"}
+                    onClick={() => selectFilter("live")}
+                  >
+                    <span>زنده</span>
+                    {!demo && <span className="filter-count">{numberFa.format(counts.live)}</span>}
+                  </button>
+                  <button
+                    type="button"
+                    className={`filter-tab ${filterMode === "tv" ? "active" : ""}`}
+                    aria-pressed={filterMode === "tv"}
+                    onClick={() => selectFilter("tv")}
+                  >
+                    <span>پخش تلویزیونی</span>
+                    {!demo && <span className="filter-count">{numberFa.format(counts.tv)}</span>}
+                  </button>
+                </div>
+
+                {loading || demo === "loading" ? (
+                  <div className="panel" role="status">
+                    <h2>در حال دریافت نتایج</h2>
+                    <p>لطفاً کمی صبر کنید.</p>
+                  </div>
+                ) : demo === "error" ? (
+                  <div className="panel" role="alert">
+                    <h2>دریافت نتایج ممکن نشد</h2>
+                    <p>لطفاً دوباره تلاش کنید.</p>
+                    <button
+                      type="button"
+                      className="retry"
+                      onClick={() => {
+                        history.replaceState(null, "", location.pathname);
+                        location.reload();
+                      }}
+                    >
+                      تلاش دوباره
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    {demo === "stale" && (
+                      <div className="panel" role="status">
+                        <h2>نتایج به‌روز نیستند</h2>
+                        <p>آخرین دریافت: {kickoffTime(updated.toISOString())}</p>
+                        <button
+                          type="button"
+                          className="retry"
+                          onClick={() => {
+                            history.replaceState(null, "", location.pathname);
+                            retry();
+                          }}
+                        >
+                          تلاش دوباره
+                        </button>
+                      </div>
+                    )}
+
+                    {!visibleMatches.length ? (
+                      <div className="panel" role="status">
+                        <h2>{emptyMessage.title}</h2>
+                        <p>{emptyMessage.body}</p>
+                        {filterMode !== "all" && (
+                          <button type="button" className="retry" onClick={() => selectFilter("all")}>
+                            نمایش همه بازی‌های این روز
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <>
+                        {featuredMatch && (
+                          <FeaturedMatch
+                            match={featuredMatch}
+                            competitionName={competitionNameMap[featuredMatch.competition] || ""}
+                            commentCount={countCommentsTree(getMatchComments(featuredMatch))}
+                            userVote={votes[featuredMatch.id] || null}
+                            onVote={handleVote}
+                            onOpenMatch={openMatch}
+                          />
+                        )}
+
+                        <div className="competitions-stack">
+                          {competitions.map((comp) => {
+                            const group = visibleMatches.filter((m) => m.competition === comp.slug);
+                            if (!group.length) return null;
+                            const isCollapsed = Boolean(collapsedLeagues[comp.slug]);
+                            const liveCount = group.filter((m) => m.status === "live").length;
+
+                            return (
+                              <section className="competition" key={comp.slug} aria-label={comp.name}>
+                                <div className="league-header">
+                                  <button
+                                    type="button"
+                                    className="league-toggle-btn"
+                                    aria-expanded={!isCollapsed}
+                                    onClick={() => toggleLeague(comp.slug)}
+                                  >
+                                    <h2 className="group-title">{comp.name}</h2>
+                                    <span className="league-meta">
+                                      <span>{numberFa.format(group.length)} بازی</span>
+                                      {liveCount > 0 && (
+                                        <>
+                                          <span aria-hidden="true">•</span>
+                                          <span className="league-live-meta">{numberFa.format(liveCount)} زنده</span>
+                                        </>
+                                      )}
+                                    </span>
+                                  </button>
+
+                                  <div className="league-actions">
+                                    {comp.isKnockout ? (
+                                      <span className="league-cup-hint">
+                                        <TrophyIcon />
+                                        <span>مرحله حذفی</span>
+                                      </span>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        className="league-table-btn"
+                                        onClick={() => setStandingsComp(comp.slug)}
+                                        aria-label={`جدول رده‌بندی ${comp.name}`}
+                                      >
+                                        <TableIcon />
+                                        <span>جدول</span>
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      className="league-chevron-btn"
+                                      aria-expanded={!isCollapsed}
+                                      aria-label={isCollapsed ? `باز کردن ${comp.name}` : `بستن ${comp.name}`}
+                                      onClick={() => toggleLeague(comp.slug)}
+                                    >
+                                      <ChevronDownIcon rotated={isCollapsed} />
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {!isCollapsed && (
+                                  <div className="match-grid">
+                                    {group.map((m) => (
+                                      <MatchCard
+                                        key={m.id}
+                                        match={m}
+                                        commentCount={countCommentsTree(getMatchComments(m))}
+                                        userVote={votes[m.id] || null}
+                                        onOpenMatch={openMatch}
+                                      />
+                                    ))}
+                                  </div>
+                                )}
+                              </section>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+                  </>
+                )}
+              </>
+            )}
           </div>
-          <button className="icon-btn" onClick={() => navigate(shiftDay(day, 1), false)} aria-label="روز بعد"><Arrow direction="left" /></button>
-        </div>
-        <div className="filters" role="group" aria-label="فیلتر بازی‌ها">
-          <button className={!onlyLive ? "active" : ""} aria-pressed={!onlyLive} onClick={() => navigate(day, false)}>همه بازی‌ها</button>
-          <button className={onlyLive ? "active" : ""} aria-pressed={onlyLive} onClick={() => navigate(day, true)}>زنده</button>
-        </div>
-        {loading || demo === "loading" ? <div className="panel" role="status"><h2>در حال دریافت نتایج</h2><p>لطفاً کمی صبر کنید.</p></div> :
-          demo === "error" ? <div className="panel" role="alert"><h2>دریافت نتایج ممکن نشد</h2><p>لطفاً دوباره تلاش کنید.</p><button className="retry" onClick={() => { history.replaceState(null, "", location.pathname); location.reload(); }}>تلاش دوباره</button></div> :
-          <>
-            {demo === "stale" && <div className="panel" role="status"><h2>نتایج به‌روز نیستند</h2><p>آخرین دریافت: {kickoffTime(updated.toISOString())}</p><button className="retry" onClick={() => { history.replaceState(null, "", location.pathname); retry(); }}>تلاش دوباره</button></div>}
-            {!matches.length ? <div className="panel" role="status"><h2>{onlyLive ? "مسابقه زنده‌ای وجود ندارد" : "مسابقه‌ای پیدا نشد"}</h2><p>{onlyLive ? "در این لحظه هیچ مسابقه‌ای در جریان نیست." : "برای این روز مسابقه‌ای ثبت نشده است."}</p></div> :
-              competitions.map(comp => {
-                const group = matches.filter(m => m.competition === comp.slug);
-                return group.length > 0 && <section className="competition" key={comp.slug} aria-label={comp.name}>
-                  <h2 className="group-title">{comp.name}</h2>
-                  <div className="match-grid">{group.map(m => <MatchCard key={m.id} match={m} competition={comp.name} />)}</div>
-                </section>;
-              })}
-          </>}
-      </div>
-    </main>
-  </>;
+        </section>
+      </main>
+
+      <StandingsModal
+        competitionSlug={standingsComp}
+        onChangeCompetition={setStandingsComp}
+        onClose={() => setStandingsComp(null)}
+      />
+
+      <SiteFooter onResetLive={resetLive} />
+      <MobileBottomNav onResetLive={resetLive} />
+    </div>
+  );
 }
