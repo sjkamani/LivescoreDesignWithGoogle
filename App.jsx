@@ -14,6 +14,7 @@ import { Browse, EditorialPreview, Gallery, PreviewNav } from "./components/Edit
 import HomePage from "./components/HomePage.jsx";
 import { getArticleById, isValidPage, sections } from "./editorialData.js";
 import "./styles.css";
+import "./livescore-unslop.css";
 
 function readPageFromLocation() {
   try {
@@ -472,7 +473,7 @@ export default function App() {
             onLogout={handleLogout}
           />
         ) : (
-        <section aria-labelledby="live-scores-title" dir="rtl" className="live-section">
+        <section aria-labelledby="live-scores-title" dir="rtl" className="live-section live-unslop">
           <div className="live-content">
             {activeMatch ? (
               <MatchDetail
@@ -594,6 +595,7 @@ export default function App() {
                         {featuredMatch && (
                           <FeaturedMatch
                             match={featuredMatch}
+                            label="بازی منتخب"
                             competitionName={competitionNameMap[featuredMatch.competition] || ""}
                             commentCount={countCommentsTree(getMatchComments(featuredMatch))}
                             userVote={votes[featuredMatch.id] || null}
