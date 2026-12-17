@@ -1,7 +1,20 @@
 import React from "react";
 
-export default function MobileBottomNav({ onResetLive }) {
-  const prevent = (e) => e.preventDefault();
+export default function MobileBottomNav({ onResetLive, currentPage = "live", onNavigate }) {
+  const goTo = (e, targetPage) => {
+    if (e && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) return;
+    if (e) e.preventDefault();
+    if (onNavigate) {
+      onNavigate(targetPage);
+    } else if (targetPage === "live" && onResetLive) {
+      onResetLive();
+    }
+  };
+
+  const isActive = (target) => {
+    if (target === "profile") return currentPage === "profile" || currentPage === "music";
+    return currentPage === target;
+  };
 
   return (
     <>
@@ -9,7 +22,12 @@ export default function MobileBottomNav({ onResetLive }) {
       <nav aria-label="منوی پایین" className="tf-bottom-nav">
         <ul className="tf-bottom-nav-list">
           <li>
-            <a href="#home" className="tf-bottom-nav-item" onClick={prevent}>
+            <a
+              href="?page=home"
+              aria-current={isActive("home") ? "page" : undefined}
+              className={`tf-bottom-nav-item ${isActive("home") ? "is-active" : ""}`}
+              onClick={(e) => goTo(e, "home")}
+            >
               <span className="tf-bottom-nav-icon">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" className="tf-icon-24" aria-hidden="true">
                   <rect width="7.3" height="7.3" x="12.85" y="14.85" fill="none" stroke="currentColor" strokeWidth="1.7" rx="1.15" />
@@ -23,12 +41,12 @@ export default function MobileBottomNav({ onResetLive }) {
           </li>
           <li>
             <a
-              href="#live"
-              aria-current="page"
-              className="tf-bottom-nav-item is-active"
+              href="/"
+              aria-current={isActive("live") ? "page" : undefined}
+              className={`tf-bottom-nav-item ${isActive("live") ? "is-active" : ""}`}
               onClick={(e) => {
-                e.preventDefault();
-                onResetLive();
+                goTo(e, "live");
+                if (currentPage === "live" && onResetLive) onResetLive();
               }}
             >
               <span className="tf-bottom-nav-icon">
@@ -40,7 +58,11 @@ export default function MobileBottomNav({ onResetLive }) {
             </a>
           </li>
           <li>
-            <button type="button" className="tf-bottom-nav-item" onClick={prevent}>
+            <button
+              type="button"
+              className={`tf-bottom-nav-item ${isActive("auth") ? "is-active" : ""}`}
+              onClick={(e) => goTo(e, "auth")}
+            >
               <span className="tf-bottom-nav-icon">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" className="tf-icon-24" aria-hidden="true">
                   <path stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" d="M15 3H9a6 6 0 0 0-6 6v6a6 6 0 0 0 6 6h6a6 6 0 0 0 6-6V9a6 6 0 0 0-6-6M12 7.8v8.4M7.8 12h8.4" />
@@ -50,7 +72,12 @@ export default function MobileBottomNav({ onResetLive }) {
             </button>
           </li>
           <li>
-            <a href="#users" className="tf-bottom-nav-item" onClick={prevent}>
+            <a
+              href="?page=users"
+              aria-current={isActive("users") ? "page" : undefined}
+              className={`tf-bottom-nav-item ${isActive("users") ? "is-active" : ""}`}
+              onClick={(e) => goTo(e, "users")}
+            >
               <span className="tf-bottom-nav-icon">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" className="tf-icon-24" aria-hidden="true">
                   <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" d="M9 11.3a3.3 3.3 0 1 0 0-6.6 3.3 3.3 0 0 0 0 6.6M2.5 20c0-3.314 2.91-6 6.5-6s6.5 2.686 6.5 6M15 6.2c1.5.4 2.6 1.7 2.6 3.3 0 1.5-1 2.7-2.3 3.2M18 14.3c2 .7 3.5 2.6 3.5 4.9" />
@@ -60,7 +87,11 @@ export default function MobileBottomNav({ onResetLive }) {
             </a>
           </li>
           <li>
-            <button type="button" className="tf-bottom-nav-item" onClick={prevent}>
+            <button
+              type="button"
+              className={`tf-bottom-nav-item ${isActive("profile") ? "is-active" : ""}`}
+              onClick={(e) => goTo(e, "profile")}
+            >
               <span className="tf-bottom-nav-icon">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" className="tf-icon-24" aria-hidden="true">
                   <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" d="M12 3.8c-3 0-5.1 2.3-5.1 5.6v3.1c0 .7-.2 1.3-.6 1.9l-1.2 1.8c-.4.6-.1 1.5.7 1.5h12.4c.8 0 1.1-.9.7-1.5l-1.2-1.8c-.4-.6-.6-1.2-.6-1.9V9.4c0-3.3-2.1-5.6-5.1-5.6M9.6 19.2a2.4 2.4 0 0 0 4.8 0" />

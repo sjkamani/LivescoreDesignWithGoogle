@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { competitions, getFixtures, kickoffTime, numberFa, tehranDay } from "./data.js";
 import SiteHeader from "./components/SiteHeader.jsx";
 import SiteFooter from "./components/SiteFooter.jsx";
@@ -8,8 +8,37 @@ import FeaturedMatch from "./components/FeaturedMatch.jsx";
 import MatchCard from "./components/MatchCard.jsx";
 import MatchDetail from "./components/MatchDetail.jsx";
 import StandingsModal from "./components/StandingsPanel.jsx";
+import AuthModal from "./components/AuthModal.jsx";
 import { ChevronDownIcon, TableIcon, TrophyIcon } from "./components/LiveShared.jsx";
+import { Browse, EditorialPreview, Gallery, PreviewNav } from "./components/EditorialPages.jsx";
+import HomePage from "./components/HomePage.jsx";
+import { getArticleById, isValidPage, sections } from "./editorialData.js";
 import "./styles.css";
+
+function readPageFromLocation() {
+  try {
+    const raw = new URLSearchParams(window.location.search).get("page");
+    return isValidPage(raw) ? raw : "live";
+  } catch {
+    return "live";
+  }
+}
+
+function readDemoFromLocation() {
+  try {
+    return new URLSearchParams(window.location.search).get("demo");
+  } catch {
+    return null;
+  }
+}
+
+function readArticleFromLocation() {
+  try {
+    return new URLSearchParams(window.location.search).get("article");
+  } catch {
+    return null;
+  }
+}
 
 function readStorage(key, fallback) {
   try {
@@ -49,10 +78,109 @@ export default function App() {
   const [userReplies, setUserReplies] = useState(() => readStorage("tf_live_replies", {}));
   const [likedIds, setLikedIds] = useState(() => readStorage("tf_live_comment_likes", {}));
   const [collapsedLeagues, setCollapsedLeagues] = useState(() => readStorage("tf_collapsed_leagues", {}));
+  const [page, setPage] = useState(readPageFromLocation);
+  const [demo, setDemo] = useState(readDemoFromLocation);
+  const [articleId, setArticleId] = useState(readArticleFromLocation);
+  const [currentUser, setCurrentUser] = useState(() => readStorage("tf_auth_user", null));
+  const [authModal, setAuthModal] = useState({ open: false, reason: "" });
+  const [toast, setToast] = useState(null);
+  const pendingAuthActionRef = useRef(null);
+  const toastTimerRef = useRef(null);
   const [updated, setUpdated] = useState(() => new Date());
   const [loading, setLoading] = useState(false);
 
-  const demo = new URLSearchParams(location.search).get("demo");
+  const dismissToast = () => {
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToast(null);
+  };
+
+  const notify = (message, tone = "success") => {
+    if (!message) return;
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToast({ id: Date.now(), message, tone });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 2500);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const openAuthModal = (reason = "", afterLogin = null) => {
+    pendingAuthActionRef.current = typeof afterLogin === "function" ? afterLogin : null;
+    setAuthModal({ open: true, reason });
+  };
+
+  const closeAuthModal = () => {
+    pendingAuthActionRef.current = null;
+    setAuthModal({ open: false, reason: "" });
+  };
+
+  const requireAuth = (reason, action) => {
+    if (currentUser) {
+      action?.(currentUser);
+      return true;
+    }
+    openAuthModal(reason, action);
+    return false;
+  };
+
+  const handleLogin = (payload) => {
+    const cleanName = (payload?.name || "").trim() || "هوادار طرفداری";
+    const cleanIdentifier = (payload?.identifier || "").trim() || "member@tarafdari.com";
+    const userObj = {
+      name: cleanName,
+      identifier: cleanIdentifier,
+      loggedInAt: Date.now()
+    };
+    writeStorage("tf_auth_user", userObj);
+    setCurrentUser(userObj);
+    const queued = pendingAuthActionRef.current;
+    pendingAuthActionRef.current = null;
+    setAuthModal({ open: false, reason: "" });
+    if (queued) {
+      window.setTimeout(() => queued(userObj), 0);
+    } else {
+      notify(`خوش آمدید، ${cleanName}`);
+    }
+    return userObj;
+  };
+
+  const handleLogout = () => {
+    try {
+      localStorage.removeItem("tf_auth_user");
+    } catch {}
+    setCurrentUser(null);
+    notify("از حساب کاربری خارج شدید", "info");
+  };
+
+  useEffect(() => {
+    if (page === "news") {
+      const article = getArticleById(articleId);
+      document.title = `${article.title} | طرفداری`;
+    } else {
+      document.title = `${sections[page] || sections.live} | طرفداری`;
+    }
+  }, [page, articleId]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setPage(readPageFromLocation());
+      setDemo(readDemoFromLocation());
+      setArticleId(readArticleFromLocation());
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
@@ -103,10 +231,47 @@ export default function App() {
   const resetLive = () => {
     setStandingsComp(null);
     setActiveMatchId(null);
+    setDemo(null);
+    setArticleId(null);
     if (day !== today || filterMode !== "all") {
       setDay(today);
       setFilterMode("all");
     }
+    if (window.location.search) {
+      window.history.pushState(null, "", window.location.pathname || "/");
+    }
+    setPage("live");
+  };
+
+  const navigatePage = (nextPage, opts = {}) => {
+    const target = isValidPage(nextPage) ? nextPage : "live";
+    const nextDemo = opts.demo || null;
+    const nextArticle = target === "news" && opts.articleId ? String(opts.articleId) : null;
+    const params = new URLSearchParams();
+    if (target !== "live") params.set("page", target);
+    if (nextDemo) params.set("demo", nextDemo);
+    if (nextArticle) params.set("article", nextArticle);
+    const query = params.toString();
+    const nextUrl = query ? `${window.location.pathname}?${query}` : window.location.pathname || "/";
+    if (window.location.pathname + window.location.search !== nextUrl) {
+      window.history.pushState(null, "", nextUrl);
+    }
+    setStandingsComp(null);
+    if (target === "live") {
+      if (opts.matchId) {
+        setDay(today);
+        setFilterMode("all");
+        setActiveMatchId(opts.matchId);
+      } else if (!opts.preserveMatch) {
+        setActiveMatchId(null);
+      }
+    } else {
+      setActiveMatchId(null);
+    }
+    setDemo(nextDemo);
+    setArticleId(nextArticle);
+    setPage(target);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleVote = (matchId, choice) => {
@@ -258,9 +423,55 @@ export default function App() {
 
   return (
     <div className="tf-page-shell">
-      <SiteHeader dark={dark} onToggleDark={() => setDark((d) => !d)} onResetLive={resetLive} />
+      <SiteHeader
+        dark={dark}
+        onToggleDark={() => setDark((d) => !d)}
+        onResetLive={resetLive}
+        currentPage={page}
+        onNavigate={navigatePage}
+        currentUser={currentUser}
+        onOpenAuth={() => openAuthModal("برای دسترسی به امکانات کاربری وارد شوید یا ثبت‌نام کنید.")}
+      />
 
-      <main className="live-main">
+      <main className="live-main" data-page={page}>
+        {page === "gallery" ? (
+          <Gallery
+            dark={dark}
+            toggle={() => setDark((d) => !d)}
+            onNavigate={navigatePage}
+            onOpenLiveMatch={(matchId) => navigatePage("live", { matchId })}
+          />
+        ) : page === "home" ? (
+          <HomePage
+            onNavigate={navigatePage}
+            onOpenLiveMatch={(matchId) => navigatePage("live", { matchId })}
+            currentUser={currentUser}
+            onRequireAuth={requireAuth}
+            onNotify={notify}
+            liveVotes={votes}
+            motmVotes={motmVotes}
+            onVoteMatch={handleVote}
+            onVoteMotm={handleVoteMotm}
+          />
+        ) : page === "news" ? (
+          <EditorialPreview
+            articleId={articleId}
+            onNavigate={navigatePage}
+            currentUser={currentUser}
+            onRequireAuth={requireAuth}
+            onNotify={notify}
+          />
+        ) : page !== "live" && isValidPage(page) ? (
+          <Browse
+            page={page}
+            onNavigate={navigatePage}
+            currentUser={currentUser}
+            onRequireAuth={requireAuth}
+            onNotify={notify}
+            onLogin={handleLogin}
+            onLogout={handleLogout}
+          />
+        ) : (
         <section aria-labelledby="live-scores-title" dir="rtl" className="live-section">
           <div className="live-content">
             {activeMatch ? (
@@ -341,8 +552,8 @@ export default function App() {
                       type="button"
                       className="retry"
                       onClick={() => {
-                        history.replaceState(null, "", location.pathname);
-                        location.reload();
+                        window.history.replaceState(null, "", window.location.pathname || "/");
+                        setDemo(null);
                       }}
                     >
                       تلاش دوباره
@@ -358,7 +569,8 @@ export default function App() {
                           type="button"
                           className="retry"
                           onClick={() => {
-                            history.replaceState(null, "", location.pathname);
+                            window.history.replaceState(null, "", window.location.pathname || "/");
+                            setDemo(null);
                             retry();
                           }}
                         >
@@ -472,6 +684,7 @@ export default function App() {
             )}
           </div>
         </section>
+        )}
       </main>
 
       <StandingsModal
@@ -480,8 +693,58 @@ export default function App() {
         onClose={() => setStandingsComp(null)}
       />
 
-      <SiteFooter onResetLive={resetLive} />
-      <MobileBottomNav onResetLive={resetLive} />
+      <AuthModal
+        open={authModal.open}
+        reason={authModal.reason}
+        currentUser={currentUser}
+        onClose={closeAuthModal}
+        onLogin={handleLogin}
+        onLogout={handleLogout}
+      />
+
+      {toast && (
+        <div
+          key={toast.id}
+          className={`td-toast ${toast.tone === "info" ? "is-info" : "is-success"}`}
+          role="status"
+          aria-live="polite"
+          dir="rtl"
+        >
+          <span className="td-toast-icon" aria-hidden="true">
+            {toast.tone === "info" ? (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.1" />
+                <path d="M12 10v6M12 7.5h.01" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+              </svg>
+            ) : (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="m5 12.5 4.5 4.5 9.5-9.5"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            )}
+          </span>
+          <span className="td-toast-msg">{toast.message}</span>
+          <button
+            type="button"
+            className="td-toast-close"
+            aria-label="بستن اعلان"
+            onClick={dismissToast}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+            </svg>
+          </button>
+        </div>
+      )}
+
+      <PreviewNav page={page} onNavigate={navigatePage} />
+      <SiteFooter onResetLive={resetLive} onNavigate={navigatePage} />
+      <MobileBottomNav onResetLive={resetLive} currentPage={page} onNavigate={navigatePage} />
     </div>
   );
 }

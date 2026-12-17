@@ -169,11 +169,34 @@ function MobileLogo() {
   );
 }
 
-export default function SiteHeader({ dark, onToggleDark, onResetLive }) {
+function resolveMenuTarget(menuId, item) {
+  if (menuId === "teams") return "team";
+  if (menuId === "players") return "player";
+  if (menuId === "competitions") return "archive";
+  if (menuId === "transfers") return "archive";
+  if (item === "لامین یامال") return "player";
+  if (item === "بارسلونا") return "team";
+  return "archive";
+}
+
+function pageUrl(pageId) {
+  return !pageId || pageId === "live" ? "/" : `?page=${pageId}`;
+}
+
+export default function SiteHeader({
+  dark,
+  onToggleDark,
+  onResetLive,
+  currentPage = "live",
+  onNavigate,
+  currentUser = null,
+  onOpenAuth
+}) {
   const [openMenu, setOpenMenu] = useState(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileAccordion, setMobileAccordion] = useState(null);
   const topNavRef = useRef(null);
+  const userInitial = currentUser?.name?.trim()?.slice(0, 1) || "";
 
   useEffect(() => {
     const onPointerDown = (e) => {
@@ -195,10 +218,16 @@ export default function SiteHeader({ dark, onToggleDark, onResetLive }) {
     };
   }, []);
 
-  const handleStaticClick = (e) => {
-    e.preventDefault();
+  const goTo = (e, targetPage) => {
+    if (e && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) return;
+    if (e) e.preventDefault();
     setOpenMenu(null);
     setMobileOpen(false);
+    if (onNavigate) {
+      onNavigate(targetPage);
+    } else if (targetPage === "live" && onResetLive) {
+      onResetLive();
+    }
   };
 
   return (
@@ -209,7 +238,7 @@ export default function SiteHeader({ dark, onToggleDark, onResetLive }) {
           <div className={`tf-top-backdrop ${openMenu ? "is-open" : ""}`} aria-hidden="true" onClick={() => setOpenMenu(null)} />
           <ul className="tf-top-menu">
             <li>
-              <button type="button" className="tf-top-link" onClick={handleStaticClick}>
+              <button type="button" className="tf-top-link" onClick={(e) => goTo(e, "archive")}>
                 آرشیو اخبار
               </button>
             </li>
@@ -235,13 +264,16 @@ export default function SiteHeader({ dark, onToggleDark, onResetLive }) {
                     <div className="tf-dropdown-panel">
                       <div className="tf-dropdown-arrow" aria-hidden="true" />
                       <ul id={`submenu-${menu.id}`} className="tf-dropdown-list" dir="rtl">
-                        {menu.items.map((item) => (
-                          <li key={item}>
-                            <a href="#preview" className="tf-dropdown-item" onClick={handleStaticClick}>
-                              {item}
-                            </a>
-                          </li>
-                        ))}
+                        {menu.items.map((item) => {
+                          const target = resolveMenuTarget(menu.id, item);
+                          return (
+                            <li key={item}>
+                              <a href={pageUrl(target)} className="tf-dropdown-item" onClick={(e) => goTo(e, target)}>
+                                {item}
+                              </a>
+                            </li>
+                          );
+                        })}
                       </ul>
                     </div>
                   </div>
@@ -250,12 +282,12 @@ export default function SiteHeader({ dark, onToggleDark, onResetLive }) {
             })}
 
             <li>
-              <a href="#preview" className="tf-top-link" onClick={handleStaticClick}>
+              <a href={pageUrl("video")} className="tf-top-link" onClick={(e) => goTo(e, "video")}>
                 ویدیو
               </a>
             </li>
             <li>
-              <a href="#preview" className="tf-top-link" onClick={handleStaticClick}>
+              <a href={pageUrl("home")} className="tf-top-link" onClick={(e) => goTo(e, "home")}>
                 درباره طرفداری
               </a>
             </li>
@@ -268,27 +300,37 @@ export default function SiteHeader({ dark, onToggleDark, onResetLive }) {
       <div className="tf-main-bar">
         <nav className="tf-container tf-main-bar-inner" aria-label="ناوبری اصلی">
           <div className="tf-main-side tf-main-side-start">
-            <a href="#live" className="tf-logo-link" aria-label="طرفداری" onClick={(e) => { e.preventDefault(); onResetLive(); }}>
+            <a href={pageUrl("home")} className="tf-logo-link" aria-label="طرفداری" onClick={(e) => goTo(e, "home")}>
               <DesktopLogo />
             </a>
           </div>
 
           <div className="tf-main-center">
-            <a href="#home" className="tf-nav-item" onClick={handleStaticClick}>
+            <a
+              href={pageUrl("home")}
+              aria-current={currentPage === "home" ? "page" : undefined}
+              className={`tf-nav-item ${currentPage === "home" ? "is-active" : ""}`}
+              onClick={(e) => goTo(e, "home")}
+            >
               <HomeGridIcon />
               <span>خانه</span>
             </a>
-            <a href="#users" className="tf-nav-item" onClick={handleStaticClick}>
+            <a
+              href={pageUrl("users")}
+              aria-current={currentPage === "users" ? "page" : undefined}
+              className={`tf-nav-item ${currentPage === "users" ? "is-active" : ""}`}
+              onClick={(e) => goTo(e, "users")}
+            >
               <UsersIcon />
               <span>کاربران</span>
             </a>
             <a
-              href="#live"
-              aria-current="page"
-              className="tf-nav-item is-active"
+              href={pageUrl("live")}
+              aria-current={currentPage === "live" ? "page" : undefined}
+              className={`tf-nav-item ${currentPage === "live" ? "is-active" : ""}`}
               onClick={(e) => {
-                e.preventDefault();
-                onResetLive();
+                goTo(e, "live");
+                if (currentPage === "live" && onResetLive) onResetLive();
               }}
             >
               <FootballIcon />
@@ -311,11 +353,22 @@ export default function SiteHeader({ dark, onToggleDark, onResetLive }) {
             <span className="tf-header-divider" aria-hidden="true" />
             <button
               type="button"
-              className="tf-circle-btn"
-              onClick={handleStaticClick}
-              aria-label="ورود و ثبت نام"
+              className={`tf-circle-btn ${currentUser ? "is-logged-in" : ""}`}
+              onClick={(e) => {
+                if (!currentUser && onOpenAuth) {
+                  onOpenAuth();
+                } else {
+                  goTo(e, "auth");
+                }
+              }}
+              aria-label={currentUser ? `حساب کاربری ${currentUser.name}` : "ورود و ثبت نام"}
+              title={currentUser ? currentUser.name : "ورود و ثبت نام"}
             >
-              <UserIcon primary />
+              {currentUser ? (
+                <span className="tf-user-avatar-char">{userInitial}</span>
+              ) : (
+                <UserIcon primary />
+              )}
             </button>
           </div>
         </nav>
@@ -334,7 +387,7 @@ export default function SiteHeader({ dark, onToggleDark, onResetLive }) {
           >
             <HamburgerIcon />
           </button>
-          <a href="#live" className="tf-mobile-logo-link" aria-label="طرفداری" onClick={(e) => { e.preventDefault(); onResetLive(); }}>
+          <a href={pageUrl("home")} className="tf-mobile-logo-link" aria-label="طرفداری" onClick={(e) => goTo(e, "home")}>
             <MobileLogo />
           </a>
         </div>
@@ -342,11 +395,21 @@ export default function SiteHeader({ dark, onToggleDark, onResetLive }) {
         <div className="tf-mobile-bar-end">
           <button
             type="button"
-            className="tf-circle-btn"
-            onClick={handleStaticClick}
-            aria-label="ورود و ثبت نام"
+            className={`tf-circle-btn ${currentUser ? "is-logged-in" : ""}`}
+            onClick={(e) => {
+              if (!currentUser && onOpenAuth) {
+                onOpenAuth();
+              } else {
+                goTo(e, "auth");
+              }
+            }}
+            aria-label={currentUser ? `حساب کاربری ${currentUser.name}` : "ورود و ثبت نام"}
           >
-            <UserIcon />
+            {currentUser ? (
+              <span className="tf-user-avatar-char">{userInitial}</span>
+            ) : (
+              <UserIcon />
+            )}
           </button>
         </div>
 
@@ -362,7 +425,7 @@ export default function SiteHeader({ dark, onToggleDark, onResetLive }) {
               >
                 <CloseIcon />
               </button>
-              <a href="#live" className="tf-mobile-logo-link" aria-label="طرفداری" onClick={(e) => { e.preventDefault(); setMobileOpen(false); onResetLive(); }}>
+              <a href={pageUrl("home")} className="tf-mobile-logo-link" aria-label="طرفداری" onClick={(e) => goTo(e, "home")}>
                 <MobileLogo />
               </a>
             </div>
@@ -380,8 +443,8 @@ export default function SiteHeader({ dark, onToggleDark, onResetLive }) {
           </div>
 
           <div className="tf-mobile-drawer-body">
-            <a href="#home" className="tf-mobile-link" onClick={handleStaticClick}>صفحه اصلی</a>
-            <button type="button" className="tf-mobile-link tf-mobile-btn-link" onClick={handleStaticClick}>آرشیو اخبار</button>
+            <a href={pageUrl("home")} className="tf-mobile-link" onClick={(e) => goTo(e, "home")}>صفحه اصلی</a>
+            <button type="button" className="tf-mobile-link tf-mobile-btn-link" onClick={(e) => goTo(e, "archive")}>آرشیو اخبار</button>
 
             {TOP_MENUS.map((menu) => {
               const expanded = mobileAccordion === menu.id;
@@ -400,13 +463,16 @@ export default function SiteHeader({ dark, onToggleDark, onResetLive }) {
                   <div className={`tf-mobile-accordion-panel ${expanded ? "is-open" : ""}`} aria-hidden={!expanded}>
                     <div className="tf-mobile-accordion-inner">
                       <ul id={`mobile-submenu-${menu.id}`} className="tf-mobile-submenu">
-                        {menu.items.map((item) => (
-                          <li key={item}>
-                            <a href="#preview" className="tf-mobile-link" onClick={handleStaticClick}>
-                              {item}
-                            </a>
-                          </li>
-                        ))}
+                        {menu.items.map((item) => {
+                          const target = resolveMenuTarget(menu.id, item);
+                          return (
+                            <li key={item}>
+                              <a href={pageUrl(target)} className="tf-mobile-link" onClick={(e) => goTo(e, target)}>
+                                {item}
+                              </a>
+                            </li>
+                          );
+                        })}
                       </ul>
                     </div>
                   </div>
@@ -414,8 +480,8 @@ export default function SiteHeader({ dark, onToggleDark, onResetLive }) {
               );
             })}
 
-            <a href="#video" className="tf-mobile-link" onClick={handleStaticClick}>ویدیو</a>
-            <a href="#about" className="tf-mobile-link" onClick={handleStaticClick}>درباره طرفداری</a>
+            <a href={pageUrl("video")} className="tf-mobile-link" onClick={(e) => goTo(e, "video")}>ویدیو</a>
+            <a href={pageUrl("home")} className="tf-mobile-link" onClick={(e) => goTo(e, "home")}>درباره طرفداری</a>
           </div>
         </div>
       </nav>

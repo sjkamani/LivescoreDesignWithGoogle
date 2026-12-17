@@ -118,15 +118,32 @@ function SocialIcons() {
   );
 }
 
-export default function SiteFooter({ onResetLive }) {
-  const prevent = (e) => e.preventDefault();
+function resolveFooterTarget(colTitle, label) {
+  if (label === "ویدیو") return "video";
+  if (label === "آرشیو اخبار" || label.includes("نقل و انتقالات") || label === "سایر ورزش ها") return "archive";
+  if (colTitle === "تیم‌های داخلی" || colTitle === "تیم‌های خارجی") return "team";
+  if (colTitle === "رقابت‌ها") return "archive";
+  if (label === "رنکینگ فیفا") return "live";
+  return "home";
+}
+
+export default function SiteFooter({ onResetLive, onNavigate }) {
+  const goTo = (e, targetPage) => {
+    if (e && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) return;
+    if (e) e.preventDefault();
+    if (onNavigate) {
+      onNavigate(targetPage);
+    } else if (targetPage === "live" && onResetLive) {
+      onResetLive();
+    }
+  };
 
   return (
     <footer className="tf-footer">
       <SocialIcons />
 
       <div className="tf-footer-brand">
-        <a href="#live" aria-label="طرفداری" className="tf-footer-logo-wrap" onClick={(e) => { e.preventDefault(); onResetLive(); }}>
+        <a href="?page=home" aria-label="طرفداری" className="tf-footer-logo-wrap" onClick={(e) => goTo(e, "home")}>
           <span className="tf-footer-logo-light tf-light-only">
             <span className="tf-logo-layer tf-logo-tagline">
               <img src="/brand/tagline-light.svg" alt="" className="tf-logo-img" />
@@ -146,7 +163,7 @@ export default function SiteFooter({ onResetLive }) {
         </a>
         <p className="tf-footer-copyright">
           تمام حقوق مادی و معنوی این سایت متعلق به طرفداری است. شما می توانید از سایت طرفداری در صورت پذیرش{" "}
-          <a href="#rules" className="tf-footer-rules-link" onClick={prevent}>مرام‌نامه</a>{" "}
+          <a href="?page=home" className="tf-footer-rules-link" onClick={(e) => goTo(e, "home")}>مرام‌نامه</a>{" "}
           استفاده نمایید.
         </p>
       </div>
@@ -158,11 +175,14 @@ export default function SiteFooter({ onResetLive }) {
           <div key={col.title} className="tf-footer-col">
             <p className="tf-footer-col-title">{col.title}</p>
             <div className="tf-footer-col-links">
-              {col.links.map((label) => (
-                <a key={label} href="#preview" className="tf-footer-link" onClick={prevent}>
-                  {label}
-                </a>
-              ))}
+              {col.links.map((label) => {
+                const target = resolveFooterTarget(col.title, label);
+                return (
+                  <a key={label} href={`?page=${target}`} className="tf-footer-link" onClick={(e) => goTo(e, target)}>
+                    {label}
+                  </a>
+                );
+              })}
             </div>
           </div>
         ))}
