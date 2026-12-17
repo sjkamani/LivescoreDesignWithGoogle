@@ -36,8 +36,10 @@ function CalendarPopup({ selected, today, onSelect, onClose }) {
       if (!root.current?.contains(e.target)) onClose();
     };
     const escape = (e) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onClose(true);
     };
+    const initial = root.current?.querySelector(".cal-day.chosen, .cal-day.is-today") || root.current?.querySelector("button");
+    initial?.focus({ preventScroll: true });
     document.addEventListener("pointerdown", close);
     document.addEventListener("keydown", escape);
     return () => {
@@ -112,6 +114,20 @@ function CalendarPopup({ selected, today, onSelect, onClose }) {
 
 export default function DateStrip({ day, today, onSelectDay }) {
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const strip = useRef(null);
+  const calendarTrigger = useRef(null);
+  const closeCalendar = React.useCallback((restoreFocus = false) => {
+    setCalendarOpen(false);
+    if (restoreFocus) calendarTrigger.current?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => {
+    const row = strip.current;
+    const selected = row?.querySelector('[aria-selected="true"]');
+    if (!selected || row.scrollWidth <= row.clientWidth) return;
+    const a = row.getBoundingClientRect();
+    const b = selected.getBoundingClientRect();
+    row.scrollBy?.({ left: b.left + b.width / 2 - a.left - a.width / 2, behavior: "auto" });
+  }, [day]);
 
   // Always center the selected day in the middle of the 7-day strip
   const stripDays = useMemo(() => {
@@ -131,6 +147,7 @@ export default function DateStrip({ day, today, onSelectDay }) {
         </div>
         <div className="date-wrap">
           <button
+            ref={calendarTrigger}
             type="button"
             className={`calendar-trigger ${calendarOpen ? "is-open" : ""}`}
             onClick={() => setCalendarOpen((v) => !v)}
@@ -146,10 +163,10 @@ export default function DateStrip({ day, today, onSelectDay }) {
               selected={day}
               today={today}
               onSelect={(d) => {
-                setCalendarOpen(false);
+                closeCalendar(true);
                 onSelectDay(d);
               }}
-              onClose={() => setCalendarOpen(false)}
+              onClose={closeCalendar}
             />
           )}
         </div>
@@ -165,7 +182,7 @@ export default function DateStrip({ day, today, onSelectDay }) {
           <ArrowIcon direction="right" />
         </button>
 
-        <div className="date-days-scroll no-scrollbar" role="tablist" aria-label="انتخاب سریع روز هفته">
+        <div ref={strip} className="date-days-scroll no-scrollbar" role="tablist" aria-label="انتخاب سریع روز هفته">
           {stripDays.map((d) => {
             const info = formatShortDay(d, today);
             const active = d === day;

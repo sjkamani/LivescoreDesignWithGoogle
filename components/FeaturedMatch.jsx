@@ -5,6 +5,7 @@ import { ArrowIcon, CommentIcon, FanPollWidget, STATUS_NAMES, TeamCrest, TvIcon 
 export default function FeaturedMatch({
   match,
   competitionName,
+  label = "بازی داغ روز",
   commentCount,
   userVote,
   onVote,
@@ -21,14 +22,14 @@ export default function FeaturedMatch({
         "--home-glow": match.home.color,
         "--away-glow": match.away.color
       }}
-      aria-label="بازی داغ روز"
+      aria-label={label}
     >
       <div className="featured-ambient" aria-hidden="true" />
 
       <div className="featured-inner">
         <div className="featured-top">
           <div className="featured-kicker">
-            <span className="featured-label">بازی داغ روز</span>
+            <span className="featured-label">{label}</span>
             <span aria-hidden="true">•</span>
             <span>{competitionName}</span>
             {match.round && (
